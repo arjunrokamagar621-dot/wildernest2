@@ -1,0 +1,33 @@
+{
+  "id": "/wildernest2/",
+  "name": "wildernest",
+  "short_name": "Wildernest",
+  "description": "WILDERNEST is a solo-built survival/base-building game where you crash-land alone on an alien world. By day, you gather wood, stone, and berries to build up a small camp — walls, turrets, campfires, farms. When night falls, slimes and bats attack, and you have to hold what you've built. Survive seven nights and you're rescued.\n\nIt's shipped as a single, zero-install HTML file with no game engine, no external assets, and no build step — all rendering, physics, and even sound effects are hand-coded in vanilla JavaScript (Canvas 2D and, in a second build, WebGL2 3D with a first-person mode). Built end-to-end solo, with Claude used as a coding assistant throughout.",
+  "start_url": "/wildernest2/",
+  "scope": "/wildernest2/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0e2a",
+  "theme_color": "#0a0e2a",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
