@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WILDERNEST — Survive the Night</title>
+<style>
+  :root{
+    --ink:#0d1410;
+    --parchment:#e8dcc0;
+    --moss:#4a7c4e;
+    --moss-dark:#2d4a30;
+    --ember:#e8823d;
+    --ember-dark:#b8541f;
+    --blood:#c94a3f;
+    --sky-day:#a8d8e8;
+    --sky-night:#0a0e2a;
+    --stone:#8b8680;
+    --wood:#8a5a3a;
+    --gold:#e8c05a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#0a0e2a; font-family:'Trebuchet MS', 'Segoe UI', sans-serif;}
+  #wrap{position:relative; width:100vw; height:100vh;}
+  canvas{display:block; position:absolute; top:0; left:0; width:100%; height:100%;}
+  #hud{position:absolute; inset:0; pointer-events:none; font-family:'Trebuchet MS', 'Segoe UI', sans-serif;}
+  .panel{
+    background:linear-gradient(180deg, rgba(20,24,16,0.82), rgba(12,16,10,0.82));
+    border:1px solid rgba(232,220,192,0.18);
+    border-radius:10px;
+    backdrop-filter: blur(2px);
+  }
+  /* ---- top left meters ---- */
+  #meters{position:absolute; top:14px; left:14px; padding:10px 12px; width:200px; pointer-events:auto;}
+  .meter-row{display:flex; align-items:center; gap:8px; margin:5px 0;}
+  .meter-label{width:16px; text-align:center; font-size:14px;}
+  .meter-track{flex:1; height:10px; border-radius:6px; background:rgba(0,0,0,0.4); overflow:hidden; border:1px solid rgba(255,255,255,0.08);}
+  .meter-fill{height:100%; border-radius:6px; transition:width .15s ease;}
+  .fill-health{background:linear-gradient(90deg,#c94a3f,#e86a5a);}
+  .fill-hunger{background:linear-gradient(90deg,#b8791f,#e8a83d);}
+  .fill-stamina{background:linear-gradient(90deg,#2a8f9e,#4fd1e0);}
+
+  /* ---- top right day/night ---- */
+  #daynight{position:absolute; top:14px; right:14px; padding:10px 16px; text-align:right; color:var(--parchment); pointer-events:auto;}
+  #dnLabel{font-size:15px; letter-spacing:2px; font-weight:bold; text-transform:uppercase;}
+  #dnLabel.night{color:#a9b8ff;}
+  #dnLabel.day{color:var(--gold);}
+  #dnTimer{font-size:22px; font-variant-numeric:tabular-nums; margin-top:2px;}
+  #dnSeed{font-size:9px; opacity:0.5; margin-top:4px;}
+
+  /* ---- resource counts ---- */
+  #resources{position:absolute; top:100px; left:14px; padding:8px 12px; display:flex; gap:14px; pointer-events:auto;}
+  .res-item{display:flex; align-items:center; gap:5px; color:var(--parchment); font-size:14px; font-weight:bold;}
+  .res-icon{width:16px; height:16px; display:inline-block;}
+
+  /* ---- build menu ---- */
+  #buildMenu{position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:8px; padding:8px; pointer-events:auto;}
+  .buildBtn{
+    width:64px; height:74px; border-radius:8px; border:2px solid rgba(232,220,192,0.25);
+    background:rgba(20,24,16,0.75); color:var(--parchment); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; cursor:pointer; font-size:10px; gap:2px; position:relative;
+    transition:all .1s ease;
+  }
+  .buildBtn:hover{background:rgba(74,124,78,0.35);}
+  .buildBtn.selected{border-color:var(--gold); box-shadow:0 0 12px rgba(232,192,90,0.5); background:rgba(74,124,78,0.4);}
+  .buildBtn.disabled{opacity:0.4;}
+  .buildBtn .key{position:absolute; top:2px; left:4px; font-size:9px; opacity:0.6;}
+  .buildBtn .cost{font-size:9px; opacity:0.85;}
+  .buildIcon{width:26px; height:26px; margin-bottom:2px;}
+
+  /* ---- messages / toast ---- */
+  #toast{position:absolute; top:150px; left:50%; transform:translateX(-50%); color:var(--gold); font-size:15px; font-weight:bold; text-shadow:0 2px 4px rgba(0,0,0,0.8); opacity:0; transition:opacity .3s ease; pointer-events:none; text-align:center;}
+
+  /* ---- overlays (start/gameover/win/pause) ---- */
+  .overlay{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:auto; background:rgba(6,8,6,0.86);}
+  .card{max-width:520px; width:90%; padding:32px 28px; text-align:center; color:var(--parchment);}
+  .title{font-size:44px; font-weight:900; letter-spacing:3px; color:var(--gold); text-shadow:0 3px 0 rgba(0,0,0,0.5); margin:0;}
+  .subtitle{font-size:14px; letter-spacing:4px; opacity:0.7; margin:6px 0 22px; text-transform:uppercase;}
+  .desc{font-size:14px; line-height:1.6; opacity:0.85; margin-bottom:20px;}
+  .controlsGrid{display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; font-size:12.5px; text-align:left; margin:18px 0; opacity:0.85;}
+  .controlsGrid b{color:var(--gold);}
+  .bigBtn{
+    background:linear-gradient(180deg, var(--ember), var(--ember-dark)); color:#fff; border:none;
+    padding:14px 38px; font-size:17px; font-weight:bold; letter-spacing:1px; border-radius:8px; cursor:pointer;
+    box-shadow:0 4px 0 rgba(0,0,0,0.35); text-transform:uppercase;
+  }
+  .bigBtn:active{transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,0.35);}
+  .smallLink{display:block; margin-top:14px; color:var(--parchment); opacity:0.55; font-size:11px; cursor:pointer; text-decoration:underline; pointer-events:auto;}
+  .statRow{display:flex; justify-content:space-between; font-size:14px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08);}
+  .statRow b{color:var(--gold);}
+  #seedInput{background:rgba(0,0,0,0.35); border:1px solid rgba(232,220,192,0.3); color:var(--parchment); padding:6px 10px; border-radius:6px; font-size:12px; width:140px; text-align:center; margin-top:4px;}
+  .hidden{display:none !important;}
+
+  /* ---- touch controls ---- */
+  #joyBase{position:absolute; bottom:110px; left:26px; width:110px; height:110px; border-radius:50%; background:rgba(232,220,192,0.12); border:2px solid rgba(232,220,192,0.3); pointer-events:auto; touch-action:none;}
+  #joyKnob{position:absolute; top:50%; left:50%; width:46px; height:46px; margin:-23px; border-radius:50%; background:rgba(232,220,192,0.55); border:2px solid rgba(255,255,255,0.4);}
+  #sprintBtn{position:absolute; bottom:200px; right:26px; width:64px; height:64px; border-radius:50%; background:rgba(232,130,61,0.35); border:2px solid rgba(232,130,61,0.7); color:#fff; font-size:10px; font-weight:bold; display:flex; align-items:center; justify-content:center; pointer-events:auto; touch-action:none;}
+  #interactBtn{position:absolute; bottom:110px; right:26px; width:80px; height:80px; border-radius:50%; background:rgba(74,124,78,0.5); border:2px solid rgba(74,124,78,0.9); color:#fff; font-size:11px; font-weight:bold; display:flex; align-items:center; justify-content:center; pointer-events:auto; touch-action:none;}
+  .touchOnly{display:none;}
+  body.touch .touchOnly{display:flex;}
+
+  #cancelBuild{position:absolute; top:150px; left:50%; transform:translateX(-50%); pointer-events:auto; background:rgba(200,60,50,0.85); color:#fff; border:none; padding:6px 14px; border-radius:6px; font-size:12px; cursor:pointer; display:none;}
+  #vignette{position:absolute; inset:0; pointer-events:none; box-shadow: inset 0 0 30px 10px rgba(0,0,0,0.25), inset 0 0 160px rgba(0,0,0,0.45);}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="hud">
+    <div id="meters" class="panel">
+      <div class="meter-row"><span class="meter-label">❤</span><div class="meter-track"><div id="fillHealth" class="meter-fill fill-health" style="width:100%"></div></div></div>
+      <div class="meter-row"><span class="meter-label">🍖</span><div class="meter-track"><div id="fillHunger" class="meter-fill fill-hunger" style="width:100%"></div></div></div>
+      <div class="meter-row"><span class="meter-label">⚡</span><div class="meter-track"><div id="fillStamina" class="meter-fill fill-stamina" style="width:100%"></div></div></div>
+    </div>
+
+    <div id="resources" class="panel">
+      <div class="res-item">🪵<span id="woodCount">0</span></div>
+      <div class="res-item">🪨<span id="stoneCount">0</span></div>
+      <div class="res-item">🍓<span id="foodCount">0</span></div>
+    </div>
+
+    <div id="daynight" class="panel">
+      <div id="dnLabel" class="day">DAY 1</div>
+      <div id="dnTimer">40</div>
+      <div id="dnSeed">seed —</div>
+    </div>
+
+    <div id="toast"></div>
+    <button id="cancelBuild">✕ Cancel (Esc)</button>
+
+    <div id="buildMenu" class="panel">
+      <div class="buildBtn" data-type="wall">
+        <span class="key">1</span>
+        <svg class="buildIcon" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="12" fill="#8a5a3a" stroke="#5a3a20" stroke-width="1.5"/><line x1="2" y1="14" x2="22" y2="14" stroke="#5a3a20" stroke-width="1"/><line x1="8" y1="8" x2="8" y2="14" stroke="#5a3a20" stroke-width="1"/><line x1="16" y1="14" x2="16" y2="20" stroke="#5a3a20" stroke-width="1"/></svg>
+        WALL<div class="cost">20🪵 15🪨</div>
+      </div>
+      <div class="buildBtn" data-type="turret">
+        <span class="key">2</span>
+        <svg class="buildIcon" viewBox="0 0 24 24"><circle cx="12" cy="15" r="7" fill="#8b8680" stroke="#5a564f" stroke-width="1.5"/><rect x="10.5" y="2" width="3" height="12" fill="#5a564f"/></svg>
+        TURRET<div class="cost">40🪵 30🪨</div>
+      </div>
+      <div class="buildBtn" data-type="campfire">
+        <span class="key">3</span>
+        <svg class="buildIcon" viewBox="0 0 24 24"><ellipse cx="12" cy="20" rx="9" ry="2.5" fill="#5a3a20"/><path d="M12 4 C8 10 8 13 12 18 C16 13 16 10 12 4Z" fill="#e8823d"/><path d="M12 9 C10 12 10 14 12 17 C14 14 14 12 12 9Z" fill="#f5d76a"/></svg>
+        CAMPFIRE<div class="cost">25🪵</div>
+      </div>
+      <div class="buildBtn" data-type="farm">
+        <span class="key">4</span>
+        <svg class="buildIcon" viewBox="0 0 24 24"><rect x="2" y="10" width="20" height="10" fill="#6b4a2f"/><path d="M6 10 L6 5 M10 10 L10 4 M14 10 L14 5 M18 10 L18 4" stroke="#4a7c4e" stroke-width="2.5" stroke-linecap="round"/></svg>
+        FARM<div class="cost">15🪵</div>
+      </div>
+    </div>
+
+    <div id="joyBase" class="touchOnly"><div id="joyKnob"></div></div>
+    <div id="sprintBtn" class="touchOnly">SPRINT</div>
+    <div id="interactBtn" class="touchOnly">GATHER<br/>/ USE</div>
+
+    <div id="startOverlay" class="overlay">
+      <div class="card panel">
+        <h1 class="title">WILDERNEST</h1>
+        <div class="subtitle">Gather · Build · Survive the Night</div>
+        <div class="desc">You've crash-landed on a lush alien world, alone. By day, harvest wood, stone and berries to expand your camp. When the sun falls, creatures emerge to tear down everything you built. <b style="color:var(--gold)">Hold out for seven nights</b> and signal for rescue.</div>
+        <div class="controlsGrid">
+          <div><b>WASD / Arrows</b> — Move</div>
+          <div><b>Shift</b> — Sprint</div>
+          <div><b>Click</b> — Gather / Place</div>
+          <div><b>1–4</b> — Select building</div>
+          <div><b>E</b> — Harvest nearby</div>
+          <div><b>Esc</b> — Cancel build</div>
+        </div>
+        <div>
+          <label style="font-size:11px; opacity:0.6;">WORLD SEED (optional)</label><br/>
+          <input id="seedInput" type="text" placeholder="random"/>
+        </div>
+        <br/>
+        <button class="bigBtn" id="startBtn">Crash Land</button>
+        <div id="highScoreLine" class="smallLink" style="text-decoration:none; opacity:0.7;"></div>
+      </div>
+    </div>
+
+    <div id="endOverlay" class="overlay hidden">
+      <div class="card panel">
+        <h1 class="title" id="endTitle">GAME OVER</h1>
+        <div class="subtitle" id="endSubtitle">The wild claimed your camp</div>
+        <div style="text-align:left; margin:18px 0;">
+          <div class="statRow"><span>Nights Survived</span><b id="statDays">0</b></div>
+          <div class="statRow"><span>Enemies Defeated</span><b id="statKills">0</b></div>
+          <div class="statRow"><span>Structures Built</span><b id="statBuilt">0</b></div>
+          <div class="statRow"><span>Resources Gathered</span><b id="statGathered">0</b></div>
+          <div class="statRow"><span>Final Score</span><b id="statScore">0</b></div>
+        </div>
+        <div id="highScoreNote" style="font-size:12px; color:var(--gold); margin-bottom:14px;"></div>
+        <button class="bigBtn" id="restartBtn">Try Again</button>
+      </div>
+    </div>
+
+    <div id="pauseOverlay" class="overlay hidden">
+      <div class="card panel">
+        <h1 class="title" style="font-size:30px;">PAUSED</h1>
+        <button class="bigBtn" id="resumeBtn">Resume</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================= CONFIG ============================= */
+const TILE = 40;
+const WORLD_TILES_X = 50, WORLD_TILES_Y = 38;
+const WORLD_W = WORLD_TILES_X * TILE, WORLD_H = WORLD_TILES_Y * TILE;
+const DAY_LEN = 45, NIGHT_LEN = 30; // seconds
+const TOTAL_NIGHTS = 7;
+const PLAYER_SPEED = 155, SPRINT_MULT = 1.65;
+const STAMINA_MAX = 100, STAMINA_DRAIN = 26, STAMINA_REGEN = 16;
+const HEALTH_MAX = 100, HUNGER_MAX = 100;
+const HUNGER_DRAIN = 100/70; // depletes over ~70s of active play
+const GATHER_RANGE = 62;
+const BUILD_RANGE = 78;
+
+const BUILD_DEFS = {
+  wall:     {wood:20, stone:15, hp:100, name:'Wall'},
+  turret:   {wood:40, stone:30, hp:80,  name:'Turret', range:230, dmg:12, cooldown:0.7},
+  campfire: {wood:25, stone:0,  hp:60,  name:'Campfire', healRadius:95, healRate:6},
+  farm:     {wood:15, stone:0,  hp:40,  name:'Farm', growTime:18, yield:5}
+};
+
+/* ============================= UTIL ============================= */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){h=(h<<5)-h+s.charCodeAt(i); h|=0;} return h; }
+function dist(x1,y1,x2,y2){ return Math.hypot(x1-x2, y1-y2); }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function lerpColor(c1,c2,t){
+  return [ Math.round(lerp(c1[0],c2[0],t)), Math.round(lerp(c1[1],c2[1],t)), Math.round(lerp(c1[2],c2[2],t)) ];
+}
+
+/* ============================= AUDIO ============================= */
+let actx = null;
+function ensureAudio(){ if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function tone(freq, dur, type, vol, sweep){
+  if(!actx) return;
+  const t0 = actx.currentTime;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  if(sweep) osc.frequency.exponentialRampToValueAtTime(Math.max(20,sweep), t0+dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol||0.15, t0+0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+  osc.connect(gain).connect(actx.destination);
+  osc.start(t0); osc.stop(t0+dur+0.02);
+}
+const SFX = {
+  gather: ()=>tone(520+Math.random()*80, 0.09, 'triangle', 0.12, 300),
+  chop:   ()=>tone(180, 0.1, 'square', 0.1, 90),
+  place:  ()=>tone(300, 0.14, 'sine', 0.14, 480),
+  invalid:()=>tone(120, 0.12, 'sawtooth', 0.1, 80),
+  hit:    ()=>tone(140, 0.08, 'square', 0.13, 60),
+  hurt:   ()=>tone(180, 0.18, 'sawtooth', 0.15, 70),
+  shoot:  ()=>tone(700, 0.06, 'square', 0.08, 900),
+  enemyDie:()=>tone(220, 0.22, 'sawtooth', 0.14, 40),
+  eat:    ()=>tone(440, 0.1, 'sine', 0.12, 620),
+  dayStart:()=>{ tone(392,0.3,'sine',0.12,520); setTimeout(()=>tone(523,0.35,'sine',0.12,660),150); },
+  nightStart:()=>{ tone(220,0.4,'sawtooth',0.1,140); setTimeout(()=>tone(160,0.5,'sawtooth',0.1,90),200); },
+  win:()=>{ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,0.3,'triangle',0.15,f*1.1),i*140)); },
+  lose:()=>{ [300,260,220,180].forEach((f,i)=>setTimeout(()=>tone(f,0.35,'sawtooth',0.12,f*0.7),i*140)); }
+};
+
+/* ============================= CANVAS ============================= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function resize(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; lightCanvas.width=canvas.width; lightCanvas.height=canvas.height; }
+const lightCanvas = document.createElement('canvas');
+const lctx = lightCanvas.getContext('2d');
+window.addEventListener('resize', resize); resize();
+
+/* ============================= GAME STATE ============================= */
+let state = 'menu'; // menu, playing, paused, ended
+let rng = mulberry32(12345);
+let seedLabel = '';
+let camX=0, camY=0;
+let player, world, buildings, enemies, projectiles, particles, fireflies=[];
+let dayNum=1, isNight=false, phaseTimer=DAY_LEN, gameOverInfo=null;
+let camReady=false;
+let selectedBuild=null;
+let keys={};
+let mouse={x:0,y:0,down:false};
+let lastTime=0;
+let stats={kills:0, built:0, gathered:0};
+let camShake=0;
+
+function newGame(seedText){
+  const seed = seedText && seedText.trim() ? hashStr(seedText.trim()) : (Date.now()|0);
+  rng = mulberry32(seed);
+  seedLabel = (seedText && seedText.trim()) ? seedText.trim() : String(Math.abs(seed)).slice(0,6);
+
+  player = {
+    x: WORLD_W/2, y: WORLD_H/2, r:15, dir:1,
+    health:HEALTH_MAX, hunger:HUNGER_MAX, stamina:STAMINA_MAX,
+    wood:20, stone:10, food:5, invuln:0, walkT:0
+  };
+  world = generateWorld();
+  buildings = new Map(); // key "tx,ty" -> building obj
+  enemies = [];
+  projectiles = [];
+  particles = [];
+  fireflies = [];
+  for(let i=0;i<18;i++){ fireflies.push({x:rng()*WORLD_W, y:rng()*WORLD_H, phase:rng()*Math.PI*2, speed:0.3+rng()*0.4}); }
+  camX = player.x; camY = player.y; camReady = true;
+  dayNum = 1; isNight = false; phaseTimer = DAY_LEN;
+  gameOverInfo = null;
+  selectedBuild = null;
+  stats = {kills:0, built:0, gathered:0};
+  document.getElementById('dnSeed').textContent = 'seed ' + seedLabel;
+  updateBuildMenuUI();
+  state = 'playing';
+}
+
+function generateWorld(){
+  const resources = [];
+  const cx = Math.floor(WORLD_TILES_X/2), cy = Math.floor(WORLD_TILES_Y/2);
+  for(let tx=0; tx<WORLD_TILES_X; tx++){
+    for(let ty=0; ty<WORLD_TILES_Y; ty++){
+      if(Math.hypot(tx-cx,ty-cy) < 4) continue; // clear spawn
+      const r = rng();
+      const px = tx*TILE + TILE/2 + (rng()-0.5)*10;
+      const py = ty*TILE + TILE/2 + (rng()-0.5)*10;
+      const scale = 0.85 + rng()*0.35;
+      const rot = (rng()-0.5)*0.5;
+      if(r < 0.11){
+        resources.push({id:Math.random(), type:'tree', x:px, y:py, hp:100, maxHp:100, r:16, scale, rot});
+      } else if(r < 0.18){
+        resources.push({id:Math.random(), type:'rock', x:px, y:py, hp:90, maxHp:90, r:14, scale, rot});
+      } else if(r < 0.25){
+        resources.push({id:Math.random(), type:'bush', x:px, y:py, hp:40, maxHp:40, r:11, regrow:0, scale, rot});
+      }
+    }
+  }
+  // terrain tint noise
+  const tint = new Float32Array(WORLD_TILES_X*WORLD_TILES_Y);
+  for(let i=0;i<tint.length;i++) tint[i] = rng();
+  const terrainCanvas = renderTerrainTexture(tint);
+  return { resources, tint, terrainCanvas };
+}
+
+function renderTerrainTexture(tint){
+  const tc = document.createElement('canvas');
+  tc.width = WORLD_W; tc.height = WORLD_H;
+  const tctx = tc.getContext('2d');
+  const baseA=[58,102,61], baseB=[72,122,74], baseC=[48,88,52];
+  for(let tx=0; tx<WORLD_TILES_X; tx++){
+    for(let ty=0; ty<WORLD_TILES_Y; ty++){
+      const n = tint[tx*WORLD_TILES_Y+ty];
+      const col = n<0.33?baseC : n<0.66?baseA : baseB;
+      tctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      tctx.fillRect(tx*TILE, ty*TILE, TILE+1, TILE+1);
+    }
+  }
+  const blades = Math.floor(WORLD_TILES_X*WORLD_TILES_Y*2.4);
+  for(let i=0;i<blades;i++){
+    const x=rng()*WORLD_W, y=rng()*WORLD_H;
+    const len=3+rng()*5, ang=-Math.PI/2+(rng()-0.5)*0.9;
+    tctx.strokeStyle = rng()<0.5 ? 'rgba(26,54,28,0.35)' : 'rgba(130,180,118,0.22)';
+    tctx.lineWidth=1.2;
+    tctx.beginPath(); tctx.moveTo(x,y); tctx.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len); tctx.stroke();
+  }
+  const specks = Math.floor(WORLD_TILES_X*WORLD_TILES_Y*0.5);
+  for(let i=0;i<specks;i++){
+    const x=rng()*WORLD_W, y=rng()*WORLD_H;
+    tctx.fillStyle='rgba(90,70,45,0.18)';
+    tctx.beginPath(); tctx.arc(x,y,1.5+rng()*1.5,0,Math.PI*2); tctx.fill();
+  }
+  return tc;
+}
+
+/* ============================= INPUT ============================= */
+window.addEventListener('keydown', e=>{
+  ensureAudio();
+  keys[e.key.toLowerCase()] = true;
+  if(state==='playing'){
+    if(e.key==='1') selectBuild('wall');
+    if(e.key==='2') selectBuild('turret');
+    if(e.key==='3') selectBuild('campfire');
+    if(e.key==='4') selectBuild('farm');
+    if(e.key==='Escape') selectBuild(null);
+    if(e.key.toLowerCase()==='e') tryHarvestNearest();
+    if(e.key.toLowerCase()==='p') togglePause();
+  }
+});
+window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; });
+
+canvas.addEventListener('mousemove', e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+canvas.addEventListener('mousedown', e=>{ ensureAudio(); mouse.down=true; handlePointerDown(e.clientX, e.clientY); });
+canvas.addEventListener('mouseup', ()=>{ mouse.down=false; });
+canvas.addEventListener('touchstart', e=>{
+  ensureAudio();
+  const t = e.changedTouches[0];
+  if(t.clientX < window.innerWidth*0.62 || t.clientY < window.innerHeight*0.7){
+    // avoid double-handling joystick region taps (joystick has its own listener + stopPropagation)
+  }
+  handlePointerDown(t.clientX, t.clientY);
+}, {passive:true});
+
+function screenToWorld(sx, sy){
+  return { x: sx - canvas.width/2 + camX, y: sy - canvas.height/2 + camY };
+}
+
+function handlePointerDown(sx, sy){
+  if(state!=='playing') return;
+  const w = screenToWorld(sx, sy);
+  if(selectedBuild){
+    tryPlaceBuilding(selectedBuild, w.x, w.y);
+  } else {
+    tryGatherAt(w.x, w.y) || tryHarvestFarmAt(w.x, w.y);
+  }
+}
+
+function selectBuild(type){
+  selectedBuild = type;
+  updateBuildMenuUI();
+  document.getElementById('cancelBuild').style.display = type ? 'block' : 'none';
+}
+
+document.querySelectorAll('.buildBtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{ ensureAudio(); selectBuild(btn.dataset.type === selectedBuild ? null : btn.dataset.type); });
+});
+document.getElementById('cancelBuild').addEventListener('click', ()=>selectBuild(null));
+
+function updateBuildMenuUI(){
+  document.querySelectorAll('.buildBtn').forEach(btn=>{
+    const type = btn.dataset.type;
+    btn.classList.toggle('selected', selectedBuild===type);
+    if(player){
+      const def = BUILD_DEFS[type];
+      const afford = player.wood>=def.wood && player.stone>=def.stone;
+      btn.classList.toggle('disabled', !afford);
+    }
+  });
+}
+
+/* touch joystick */
+const joyBase = document.getElementById('joyBase'), joyKnob = document.getElementById('joyKnob');
+let joyVec = {x:0,y:0}, joyActive=false, joyId=null;
+function joyRect(){ return joyBase.getBoundingClientRect(); }
+joyBase.addEventListener('touchstart', e=>{
+  e.preventDefault(); e.stopPropagation(); ensureAudio();
+  const t=e.changedTouches[0]; joyId=t.identifier; joyActive=true; updateJoy(t);
+}, {passive:false});
+joyBase.addEventListener('touchmove', e=>{
+  e.preventDefault(); e.stopPropagation();
+  for(const t of e.changedTouches){ if(t.identifier===joyId) updateJoy(t); }
+}, {passive:false});
+joyBase.addEventListener('touchend', e=>{
+  e.preventDefault(); e.stopPropagation();
+  for(const t of e.changedTouches){ if(t.identifier===joyId){ joyActive=false; joyVec={x:0,y:0}; joyKnob.style.transform='translate(0,0)'; } }
+}, {passive:false});
+function updateJoy(t){
+  const r = joyRect(); const cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let dx=t.clientX-cx, dy=t.clientY-cy;
+  const max=38; const d=Math.hypot(dx,dy);
+  if(d>max){ dx=dx/d*max; dy=dy/d*max; }
+  joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  joyVec = {x:dx/max, y:dy/max};
+}
+let sprintTouch=false;
+const sprintBtn = document.getElementById('sprintBtn');
+sprintBtn.addEventListener('touchstart', e=>{e.preventDefault(); sprintTouch=true;}, {passive:false});
+sprintBtn.addEventListener('touchend', e=>{e.preventDefault(); sprintTouch=false;}, {passive:false});
+const interactBtn = document.getElementById('interactBtn');
+interactBtn.addEventListener('touchstart', e=>{
+  e.preventDefault(); ensureAudio();
+  if(selectedBuild){
+    const w = screenToWorld(player.x - camX + canvas.width/2 + Math.cos(player.dir)*50, player.y - camY + canvas.height/2);
+    tryPlaceBuilding(selectedBuild, player.x + 50, player.y);
+  } else {
+    tryHarvestNearest();
+  }
+}, {passive:false});
+
+if('ontouchstart' in window){ document.body.classList.add('touch'); }
+
+/* ============================= GAMEPLAY LOGIC ============================= */
+function tryGatherAt(wx, wy){
+  if(!player) return false;
+  let best=null, bestD=Infinity;
+  for(const res of world.resources){
+    if(res.type==='bush' && res.regrow>0) continue;
+    if(res.hp<=0) continue;
+    const dR = dist(wx,wy,res.x,res.y);
+    const dP = dist(player.x,player.y,res.x,res.y);
+    if(dR < res.r+18 && dP < GATHER_RANGE && dR<bestD){ best=res; bestD=dR; }
+  }
+  if(best){ gatherResource(best); return true; }
+  return false;
+}
+function tryHarvestNearest(){
+  if(!player) return;
+  let best=null, bestD=Infinity;
+  for(const res of world.resources){
+    if(res.type==='bush' && res.regrow>0) continue;
+    if(res.hp<=0) continue;
+    const dP = dist(player.x,player.y,res.x,res.y);
+    if(dP < GATHER_RANGE && dP<bestD){ best=res; bestD=dP; }
+  }
+  if(best){ gatherResource(best); return; }
+  // try farm harvest
+  for(const [key,b] of buildings){
+    if(b.type==='farm' && b.grown && dist(player.x,player.y,b.x,b.y)<BUILD_RANGE){
+      harvestFarm(b); return;
+    }
+  }
+}
+function gatherResource(res){
+  SFX.gather(); if(res.type==='tree') SFX.chop();
+  spawnParticles(res.x, res.y, res.type==='tree'?'#4a7c4e':res.type==='rock'?'#8b8680':'#c94a3f', 6);
+  if(res.type==='tree'){ player.wood += 4; res.hp -= 25; }
+  else if(res.type==='rock'){ player.stone += 3; res.hp -= 30; }
+  else if(res.type==='bush'){ player.food += 2; res.hp -= 20; }
+  stats.gathered += 3;
+  if(res.hp<=0){
+    if(res.type==='bush'){ res.regrow = 16; }
+    else { res.dead = true; }
+  }
+  updateBuildMenuUI();
+}
+function tryHarvestFarmAt(wx,wy){
+  for(const [key,b] of buildings){
+    if(b.type==='farm' && b.grown && dist(wx,wy,b.x,b.y)<24 && dist(player.x,player.y,b.x,b.y)<BUILD_RANGE){
+      harvestFarm(b); return true;
+    }
+  }
+  return false;
+}
+function harvestFarm(b){
+  SFX.eat();
+  player.food += BUILD_DEFS.farm.yield;
+  stats.gathered += BUILD_DEFS.farm.yield;
+  b.grown = false; b.growT = 0;
+  spawnParticles(b.x,b.y,'#e8c05a',8);
+}
+
+function tryPlaceBuilding(type, wx, wy){
+  const def = BUILD_DEFS[type];
+  const tx = Math.floor(wx/TILE), ty = Math.floor(wy/TILE);
+  const key = tx+','+ty;
+  const cx = tx*TILE+TILE/2, cy = ty*TILE+TILE/2;
+  const dP = dist(player.x,player.y,cx,cy);
+  const affordable = player.wood>=def.wood && player.stone>=def.stone;
+  const inRange = dP < BUILD_RANGE;
+  const free = !buildings.has(key) && tx>=0 && ty>=0 && tx<WORLD_TILES_X && ty<WORLD_TILES_Y;
+  const notOnPlayer = dist(player.x,player.y,cx,cy) > 30;
+  if(affordable && inRange && free && notOnPlayer){
+    player.wood -= def.wood; player.stone -= def.stone;
+    const b = { type, x:cx, y:cy, tx, ty, hp:def.hp, maxHp:def.hp, cooldown:0, growT:0, grown:false, angle:0 };
+    buildings.set(key, b);
+    stats.built++;
+    SFX.place();
+    spawnParticles(cx,cy,'#e8c05a',10);
+    showToast(def.name + ' built');
+    updateBuildMenuUI();
+  } else {
+    SFX.invalid();
+  }
+}
+
+function spawnParticles(x,y,color,n){
+  for(let i=0;i<n;i++){
+    particles.push({x,y, vx:(Math.random()-0.5)*140, vy:(Math.random()-0.5)*140-40, life:0.5+Math.random()*0.3, maxLife:0.8, color});
+  }
+}
+let toastT=0;
+function showToast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.style.opacity='1'; toastT=1.6;
+}
+
+/* ============================= ENEMIES ============================= */
+function spawnNightWave(){
+  const slimeCount = 3 + dayNum;
+  const batCount = dayNum>=2 ? Math.floor(dayNum/2)+1 : 0;
+  for(let i=0;i<slimeCount;i++) spawnEnemy('slime');
+  for(let i=0;i<batCount;i++) spawnEnemy('bat');
+}
+function spawnEnemy(type){
+  const edge = Math.floor(rng()*4);
+  let x,y;
+  if(edge===0){ x=rng()*WORLD_W; y=10; }
+  else if(edge===1){ x=rng()*WORLD_W; y=WORLD_H-10; }
+  else if(edge===2){ x=10; y=rng()*WORLD_H; }
+  else { x=WORLD_W-10; y=rng()*WORLD_H; }
+  if(type==='slime'){
+    enemies.push({type, x,y, hp:26+dayNum*4, maxHp:26+dayNum*4, speed:52+rng()*10, dmg:8, atkCd:0, r:15, flies:false, bob:rng()*10});
+  } else {
+    enemies.push({type, x,y, hp:14+dayNum*2, maxHp:14+dayNum*2, speed:105+rng()*15, dmg:5, atkCd:0, r:10, flies:true, bob:rng()*10});
+  }
+}
+
+function findBlockingWall(ex,ey,px,py){
+  // check walls near the straight line, simple proximity check along path
+  const steps = 6;
+  for(let i=1;i<=steps;i++){
+    const t = i/steps;
+    const cxp = lerp(ex,px,t), cyp = lerp(ey,py,t);
+    const tx = Math.floor(cxp/TILE), ty=Math.floor(cyp/TILE);
+    const b = buildings.get(tx+','+ty);
+    if(b && b.type==='wall' && b.hp>0){
+      return b;
+    }
+  }
+  return null;
+}
+
+function updateEnemies(dt){
+  for(const en of enemies){
+    if(en.dead) continue;
+    en.atkCd = Math.max(0, en.atkCd-dt);
+    // find target: player, unless walls block (only for ground units)
+    let block = null;
+    if(!en.flies) block = findBlockingWall(en.x,en.y,player.x,player.y);
+    let tx=player.x, ty=player.y, targetIsWall=false;
+    if(block){ tx=block.x; ty=block.y; targetIsWall=true; }
+    const d = dist(en.x,en.y,tx,ty);
+    const reach = targetIsWall ? 30 : 22;
+    if(d > reach){
+      const ang = Math.atan2(ty-en.y, tx-en.x);
+      en.x += Math.cos(ang)*en.speed*dt;
+      en.y += Math.sin(ang)*en.speed*dt;
+      en.facing = ang;
+    } else if(en.atkCd<=0){
+      en.atkCd = targetIsWall ? 0.9 : 1.0;
+      if(targetIsWall){
+        block.hp -= 10;
+        spawnParticles(block.x,block.y,'#8a5a3a',5);
+        SFX.hit();
+        if(block.hp<=0){ buildings.delete(block.tx+','+block.ty); spawnParticles(block.x,block.y,'#8a5a3a',12); }
+      } else {
+        if(player.invuln<=0){
+          player.health -= en.dmg;
+          player.invuln = 0.5;
+          camShake = 8;
+          SFX.hurt();
+          spawnParticles(player.x,player.y,'#c94a3f',8);
+        }
+      }
+    }
+    // clamp inside world loosely
+    en.x = clamp(en.x, -20, WORLD_W+20);
+    en.y = clamp(en.y, -20, WORLD_H+20);
+  }
+  enemies = enemies.filter(e=>!e.dead);
+}
+
+function updateTurrets(dt){
+  for(const [key,b] of buildings){
+    if(b.type!=='turret') continue;
+    b.cooldown = Math.max(0, b.cooldown-dt);
+    let target=null, bd=Infinity;
+    for(const en of enemies){
+      const d = dist(b.x,b.y,en.x,en.y);
+      if(d < BUILD_DEFS.turret.range && d<bd){ bd=d; target=en; }
+    }
+    if(target){
+      b.angle = Math.atan2(target.y-b.y, target.x-b.x);
+      if(b.cooldown<=0){
+        b.cooldown = BUILD_DEFS.turret.cooldown;
+        projectiles.push({x:b.x,y:b.y, tx:target, dmg:BUILD_DEFS.turret.dmg, speed:420, dead:false});
+        SFX.shoot();
+      }
+    }
+  }
+}
+
+function updateProjectiles(dt){
+  for(const p of projectiles){
+    if(p.dead) continue;
+    if(!p.tx || p.tx.dead || p.tx.hp<=0){ p.dead=true; continue; }
+    const ang = Math.atan2(p.tx.y-p.y, p.tx.x-p.x);
+    p.x += Math.cos(ang)*p.speed*dt;
+    p.y += Math.sin(ang)*p.speed*dt;
+    p.angle = ang;
+    if(dist(p.x,p.y,p.tx.y===undefined?0:p.tx.x,p.tx.y) < 16){
+      p.tx.hp -= p.dmg;
+      spawnParticles(p.tx.x,p.tx.y,'#e8823d',5);
+      p.dead=true;
+      if(p.tx.hp<=0 && !p.tx.dead){
+        p.tx.dead = true;
+        stats.kills++;
+        SFX.enemyDie();
+        spawnParticles(p.tx.x,p.tx.y,'#4a7c4e',10);
+      }
+    }
+  }
+  projectiles = projectiles.filter(p=>!p.dead);
+}
+
+function updateFarms(dt){
+  for(const [key,b] of buildings){
+    if(b.type!=='farm' || b.grown) continue;
+    b.growT += dt;
+    if(b.growT >= BUILD_DEFS.farm.growTime){ b.grown = true; }
+  }
+}
+
+function updateCampfires(dt){
+  for(const [key,b] of buildings){
+    if(b.type!=='campfire') continue;
+    if(dist(player.x,player.y,b.x,b.y) < BUILD_DEFS.campfire.healRadius){
+      player.health = Math.min(HEALTH_MAX, player.health + BUILD_DEFS.campfire.healRate*dt);
+    }
+    if(Math.random() < dt*3){
+      particles.push({x:b.x+(Math.random()-0.5)*10, y:b.y-6, vx:(Math.random()-0.5)*10, vy:-30-Math.random()*20, life:0.9+Math.random()*0.4, maxLife:1.3, color:'#f0a050', ember:true});
+    }
+  }
+}
+function updateFireflies(dt){
+  const t = performance.now()/1000;
+  for(const f of fireflies){
+    f.x += Math.sin(t*f.speed+f.phase)*14*dt;
+    f.y += Math.cos(t*f.speed*0.8+f.phase)*14*dt;
+  }
+}
+
+/* ============================= UPDATE ============================= */
+function updatePlayer(dt){
+  let mx=0, my=0;
+  if(keys['w']||keys['arrowup']) my-=1;
+  if(keys['s']||keys['arrowdown']) my+=1;
+  if(keys['a']||keys['arrowleft']) mx-=1;
+  if(keys['d']||keys['arrowright']) mx+=1;
+  if(joyActive){ mx += joyVec.x; my += joyVec.y; }
+  const mag = Math.hypot(mx,my);
+  if(mag>0){ mx/=mag; my/=mag; }
+
+  const wantSprint = (keys['shift'] || sprintTouch) && player.stamina>0 && mag>0;
+  let speed = PLAYER_SPEED;
+  if(wantSprint){ speed *= SPRINT_MULT; player.stamina = Math.max(0, player.stamina - STAMINA_DRAIN*dt); }
+  else { player.stamina = Math.min(STAMINA_MAX, player.stamina + STAMINA_REGEN*dt); }
+
+  if(mag>0){
+    player.x = clamp(player.x + mx*speed*dt, player.r, WORLD_W-player.r);
+    player.y = clamp(player.y + my*speed*dt, player.r, WORLD_H-player.r);
+    player.dir = Math.atan2(my,mx);
+    player.walkT += dt;
+  }
+  player.invuln = Math.max(0, player.invuln-dt);
+
+  // hunger
+  player.hunger = Math.max(0, player.hunger - HUNGER_DRAIN*dt);
+  if(player.hunger<=0){ player.health = Math.max(0, player.health - 2.2*dt); }
+  else if(player.food>0 && player.hunger < HUNGER_MAX*0.4){
+    // auto-eat when hungry and have food
+    player.food -= 1; player.hunger = Math.min(HUNGER_MAX, player.hunger + 26);
+  }
+}
+
+function updateDayNight(dt){
+  phaseTimer -= dt;
+  if(phaseTimer<=0){
+    if(!isNight){
+      isNight = true; phaseTimer = NIGHT_LEN;
+      SFX.nightStart();
+      showToast('Night falls... they are coming');
+      spawnNightWave();
+    } else {
+      isNight = false;
+      dayNum += 1;
+      if(dayNum > TOTAL_NIGHTS){
+        endGame(true);
+        return;
+      }
+      phaseTimer = DAY_LEN;
+      SFX.dayStart();
+      showToast('Day ' + dayNum + ' begins');
+      enemies = []; // remaining stragglers retreat with the dawn
+    }
+  }
+}
+
+function updateParticles(dt){
+  for(const p of particles){
+    p.x += p.vx*dt; p.y += p.vy*dt;
+    p.vy += (p.ember ? -14 : 260) * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter(p=>p.life>0);
+}
+
+function endGame(won){
+  state='ended';
+  gameOverInfo = {won, days: won?TOTAL_NIGHTS:dayNum-1+(isNight?0:0), kills:stats.kills, built:stats.built, gathered:stats.gathered};
+  const daysSurvived = won ? TOTAL_NIGHTS : Math.max(0, dayNum-1);
+  const score = daysSurvived*100 + stats.kills*10 + stats.built*5 + stats.gathered;
+  won ? SFX.win() : SFX.lose();
+
+  const hs = parseInt(localStorage.getItem('wildernest_highscore')||'0',10);
+  const isNewHigh = score > hs;
+  if(isNewHigh) localStorage.setItem('wildernest_highscore', String(score));
+
+  document.getElementById('endTitle').textContent = won ? 'RESCUED!' : 'GAME OVER';
+  document.getElementById('endSubtitle').textContent = won ? 'You signaled — and they came.' : 'The wild claimed your camp';
+  document.getElementById('statDays').textContent = daysSurvived;
+  document.getElementById('statKills').textContent = stats.kills;
+  document.getElementById('statBuilt').textContent = stats.built;
+  document.getElementById('statGathered').textContent = stats.gathered;
+  document.getElementById('statScore').textContent = score;
+  document.getElementById('highScoreNote').textContent = isNewHigh ? '★ New High Score!' : ('High Score: '+Math.max(hs,score));
+  document.getElementById('endOverlay').classList.remove('hidden');
+}
+
+function togglePause(){
+  if(state==='playing'){ state='paused'; document.getElementById('pauseOverlay').classList.remove('hidden'); }
+  else if(state==='paused'){ state='playing'; document.getElementById('pauseOverlay').classList.add('hidden'); }
+}
+
+/* ============================= RENDER ============================= */
+function drawWorld(){
+  ctx.drawImage(world.terrainCanvas, 0, 0);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth=6;
+  ctx.strokeRect(0,0,WORLD_W,WORLD_H);
+}
+
+function softShadow(sctx, rx, ry){
+  const g = sctx.createRadialGradient(0,0,0,0,0,rx);
+  g.addColorStop(0,'rgba(0,0,0,0.34)');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  sctx.fillStyle=g;
+  sctx.beginPath(); sctx.ellipse(0,0,rx,ry,0,0,Math.PI*2); sctx.fill();
+}
+
+function drawResource(res){
+  if(res.dead) return;
+  if(res.type==='bush' && res.regrow>0) return;
+  ctx.save();
+  ctx.translate(res.x,res.y);
+  ctx.scale(res.scale||1, res.scale||1);
+  ctx.rotate(res.rot||0);
+  if(res.type==='tree'){
+    ctx.save(); ctx.translate(0,14); softShadow(ctx,17,6); ctx.restore();
+    ctx.fillStyle='#5a3f26'; ctx.fillRect(-4,-2,8,18);
+    ctx.fillStyle='#3a2a18'; ctx.fillRect(2,-2,2,18);
+    const canopy = ctx.createRadialGradient(-6,-24,3,0,-16,20);
+    canopy.addColorStop(0,'#5fa25f'); canopy.addColorStop(0.6,'#3f7a42'); canopy.addColorStop(1,'#274f2a');
+    ctx.fillStyle=canopy; ctx.beginPath(); ctx.arc(0,-16,17,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(-6,-22,7,0,Math.PI*2); ctx.fill();
+  } else if(res.type==='rock'){
+    ctx.save(); ctx.translate(0,9); softShadow(ctx,14,5); ctx.restore();
+    const rg = ctx.createLinearGradient(-13,-13,13,11);
+    rg.addColorStop(0,'#a6a19a'); rg.addColorStop(1,'#726e68');
+    ctx.fillStyle=rg;
+    ctx.beginPath(); ctx.moveTo(-13,4); ctx.lineTo(-8,-10); ctx.lineTo(4,-13); ctx.lineTo(13,-2); ctx.lineTo(8,9); ctx.lineTo(-4,11); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.moveTo(-8,-10); ctx.lineTo(4,-13); ctx.lineTo(2,-4); ctx.lineTo(-6,-2); ctx.closePath(); ctx.fill();
+  } else if(res.type==='bush'){
+    ctx.save(); ctx.translate(0,6); softShadow(ctx,12,4); ctx.restore();
+    const bg = ctx.createRadialGradient(-3,-3,2,0,0,12);
+    bg.addColorStop(0,'#5a9a52'); bg.addColorStop(1,'#316b34');
+    ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(0,0,11,0,Math.PI*2); ctx.fill();
+    for(const [dx,dy] of [[-4,-2],[3,1],[0,-5],[5,-4],[-3,4]]){
+      ctx.fillStyle='#c94a3f'; ctx.beginPath(); ctx.arc(dx,dy,2,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(dx-0.6,dy-0.6,0.6,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawBuilding(b){
+  ctx.save(); ctx.translate(b.x,b.y);
+  const dmgRatio = b.hp/b.maxHp;
+  if(b.type==='wall'){
+    ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.fillRect(-16,10,32,6);
+    ctx.fillStyle='#8a5a3a'; ctx.fillRect(-16,-16,32,28);
+    ctx.strokeStyle='#5a3a20'; ctx.lineWidth=2; ctx.strokeRect(-16,-16,32,28);
+    ctx.beginPath(); ctx.moveTo(-16,-2); ctx.lineTo(16,-2); ctx.moveTo(0,-16); ctx.lineTo(0,-2); ctx.moveTo(-8,-2); ctx.lineTo(-8,12); ctx.moveTo(8,-2); ctx.lineTo(8,12);
+    ctx.strokeStyle='rgba(0,0,0,0.25)'; ctx.stroke();
+  } else if(b.type==='turret'){
+    ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(0,14,17,6,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#6b6862'; ctx.beginPath(); ctx.arc(0,4,15,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#8b8680'; ctx.beginPath(); ctx.arc(0,-2,12,0,Math.PI*2); ctx.fill();
+    ctx.save(); ctx.rotate(b.angle||0);
+    ctx.fillStyle='#4f4c47'; ctx.fillRect(0,-4,22,8);
+    ctx.restore();
+  } else if(b.type==='campfire'){
+    ctx.fillStyle='rgba(232,130,61,0.12)'; ctx.beginPath(); ctx.arc(0,0,BUILD_DEFS.campfire.healRadius,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#5a4a3a'; ctx.beginPath(); ctx.ellipse(0,10,15,5,0,0,Math.PI*2); ctx.fill();
+    const flick = 1+Math.sin(performance.now()/90)*0.12;
+    ctx.save(); ctx.scale(flick,flick);
+    ctx.fillStyle='#e8823d'; ctx.beginPath(); ctx.moveTo(0,-16); ctx.quadraticCurveTo(10,-4,4,10); ctx.quadraticCurveTo(0,4,-4,10); ctx.quadraticCurveTo(-10,-4,0,-16); ctx.fill();
+    ctx.fillStyle='#f5d76a'; ctx.beginPath(); ctx.moveTo(0,-8); ctx.quadraticCurveTo(5,-2,2,6); ctx.quadraticCurveTo(0,3,-2,6); ctx.quadraticCurveTo(-5,-2,0,-8); ctx.fill();
+    ctx.restore();
+  } else if(b.type==='farm'){
+    ctx.fillStyle='#5a4530'; ctx.fillRect(-18,-14,36,28);
+    ctx.strokeStyle='#3a2a1a'; ctx.lineWidth=1.5; ctx.strokeRect(-18,-14,36,28);
+    const rows=[-9,0,9];
+    for(const rx of rows){
+      const h = b.grown ? 16 : 6 + (b.growT/BUILD_DEFS.farm.growTime)*10;
+      ctx.strokeStyle = b.grown ? '#e8c05a' : '#4a7c4e';
+      ctx.lineWidth=3; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(rx,12); ctx.lineTo(rx,12-h); ctx.stroke();
+      if(b.grown){ ctx.fillStyle='#e8c05a'; ctx.beginPath(); ctx.arc(rx,12-h,3,0,Math.PI*2); ctx.fill(); }
+    }
+  }
+  if(dmgRatio < 0.99){
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(-16,-26,32,4);
+    ctx.fillStyle = dmgRatio>0.5? '#7fbf6a' : dmgRatio>0.25? '#e8c05a':'#c94a3f';
+    ctx.fillRect(-16,-26,32*dmgRatio,4);
+  }
+  ctx.restore();
+}
+
+function drawEnemy(en){
+  ctx.save(); ctx.translate(en.x,en.y);
+  ctx.save(); ctx.translate(0,10); softShadow(ctx, en.flies?9:13, 4); ctx.restore();
+  if(en.type==='slime'){
+    const squash = 1+Math.sin(performance.now()/140+en.bob)*0.1;
+    const sg = ctx.createRadialGradient(-3,-4,2,0,2,14);
+    sg.addColorStop(0,'#8fdc7c'); sg.addColorStop(1,'#3e7a37');
+    ctx.fillStyle=sg;
+    ctx.beginPath(); ctx.ellipse(0,2,13*squash,11/squash,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.ellipse(-4,-3,5,4,0,0,Math.PI*2); ctx.fill();
+    if(isNight){ ctx.fillStyle='rgba(255,90,70,0.35)'; ctx.beginPath(); ctx.arc(-4,1,4,0,Math.PI*2); ctx.arc(4,1,4,0,Math.PI*2); ctx.fill(); }
+    ctx.fillStyle='#16240f';
+    ctx.beginPath(); ctx.arc(-4,1,1.6,0,Math.PI*2); ctx.arc(4,1,1.6,0,Math.PI*2); ctx.fill();
+  } else {
+    const flap = Math.sin(performance.now()/60+en.bob)*10;
+    ctx.rotate((en.facing||0)+Math.PI/2);
+    const bg = ctx.createLinearGradient(0,-4,0,10);
+    bg.addColorStop(0,'#4a3a5e'); bg.addColorStop(1,'#241a30');
+    ctx.fillStyle=bg;
+    ctx.beginPath(); ctx.moveTo(-14,flap*0.3); ctx.lineTo(0,-4); ctx.lineTo(14,flap*0.3); ctx.lineTo(0,10); ctx.closePath(); ctx.fill();
+    if(isNight){ ctx.fillStyle='rgba(255,80,60,0.4)'; ctx.beginPath(); ctx.arc(-3,0,3,0,Math.PI*2); ctx.arc(3,0,3,0,Math.PI*2); ctx.fill(); }
+    ctx.fillStyle='#e8564a'; ctx.beginPath(); ctx.arc(-3,0,1.4,0,Math.PI*2); ctx.arc(3,0,1.4,0,Math.PI*2); ctx.fill();
+  }
+  const r = en.hp/en.maxHp;
+  ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(-13,-18,26,3.5);
+  ctx.fillStyle = r>0.5?'#7fbf6a':r>0.25?'#e8c05a':'#c94a3f';
+  ctx.fillRect(-13,-18,26*r,3.5);
+  ctx.restore();
+}
+
+function drawPlayer(){
+  ctx.save(); ctx.translate(player.x, player.y);
+  ctx.save(); ctx.translate(0,15); softShadow(ctx,15,5); ctx.restore();
+  const bob = Math.sin(player.walkT*9)*2;
+  const swing = Math.sin(player.walkT*9)*5;
+  ctx.save(); ctx.translate(0,bob*0.3);
+  if(player.invuln>0 && Math.floor(performance.now()/60)%2===0){ ctx.globalAlpha=0.4; }
+  // legs
+  ctx.fillStyle='#3a2c1e';
+  ctx.fillRect(-7,6+swing*0.3,5,9); ctx.fillRect(2,6-swing*0.3,5,9);
+  // backpack
+  ctx.fillStyle='#5a3a20'; ctx.fillRect(-16,-6,7,14);
+  ctx.strokeStyle='rgba(0,0,0,0.25)'; ctx.lineWidth=1; ctx.strokeRect(-16,-6,7,14);
+  // body
+  const bodyG = ctx.createRadialGradient(-4,-4,3,0,0,14);
+  bodyG.addColorStop(0,'#4f7d9a'); bodyG.addColorStop(1,'#2f4f66');
+  ctx.fillStyle=bodyG; ctx.beginPath(); ctx.ellipse(0,0,13,13,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=1.5; ctx.stroke();
+  // head
+  const headG = ctx.createRadialGradient(-3,-7,2,0,-4,10);
+  headG.addColorStop(0,'#f5d99a'); headG.addColorStop(1,'#d1a566');
+  ctx.fillStyle=headG; ctx.beginPath(); ctx.arc(0,-4,9,0,Math.PI*2); ctx.fill();
+  // direction indicator
+  ctx.fillStyle='#2a2015';
+  const fx = Math.cos(player.dir)*9, fy=Math.sin(player.dir)*9-4;
+  ctx.beginPath(); ctx.arc(fx,fy,2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawBuildPreview(){
+  if(!selectedBuild) return;
+  const w = screenToWorld(mouse.x||canvas.width/2, mouse.y||canvas.height/2);
+  const def = BUILD_DEFS[selectedBuild];
+  const tx = Math.floor(w.x/TILE), ty=Math.floor(w.y/TILE);
+  const cx = tx*TILE+TILE/2, cy = ty*TILE+TILE/2;
+  const dP = dist(player.x,player.y,cx,cy);
+  const ok = player.wood>=def.wood && player.stone>=def.stone && dP<BUILD_RANGE && !buildings.has(tx+','+ty) && dP>30;
+  ctx.save();
+  ctx.globalAlpha=0.55;
+  ctx.strokeStyle = ok? '#7fbf6a':'#c94a3f';
+  ctx.lineWidth=2.5;
+  ctx.strokeRect(tx*TILE+2, ty*TILE+2, TILE-4, TILE-4);
+  ctx.fillStyle = ok? 'rgba(127,191,106,0.18)':'rgba(201,74,63,0.18)';
+  ctx.fillRect(tx*TILE+2, ty*TILE+2, TILE-4, TILE-4);
+  // range ring from player
+  ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.arc(player.x,player.y,BUILD_RANGE,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+const STARS = Array.from({length:70}, ()=>({x:Math.random(), y:Math.random()*0.6, r:0.6+Math.random()*1.4, phase:Math.random()*Math.PI*2}));
+
+function drawStars(){
+  const b = skyBrightness();
+  const alpha = clamp((b-0.5)/0.5,0,1);
+  if(alpha<=0) return;
+  for(const s of STARS){
+    const tw = 0.5+0.5*Math.sin(performance.now()/500+s.phase);
+    ctx.globalAlpha = alpha*tw;
+    ctx.fillStyle='#ffffff';
+    ctx.beginPath(); ctx.arc(s.x*canvas.width, s.y*canvas.height, s.r,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawClouds(b){
+  const alpha = clamp(1-b*1.5, 0.12, 0.5);
+  ctx.save(); ctx.globalAlpha=alpha; ctx.fillStyle='#ffffff';
+  const t = performance.now()/1000;
+  for(let i=0;i<5;i++){
+    const baseX = ((i*380 + t*14 - (camX||0)*0.04) % (canvas.width+300)) - 150;
+    const y = 50 + (i*57)%150;
+    ctx.beginPath();
+    ctx.ellipse(baseX,y,50,18,0,0,Math.PI*2);
+    ctx.ellipse(baseX+34,y+6,36,14,0,0,Math.PI*2);
+    ctx.ellipse(baseX-30,y+8,32,13,0,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSky(){
+  const b = skyBrightness();
+  let top, bot;
+  if(b<0.4){
+    const t=b/0.4;
+    top = lerpColor([120,196,235],[232,140,90], t);
+    bot = lerpColor([207,233,240],[247,196,140], t);
+  } else {
+    const t=(b-0.4)/0.6;
+    top = lerpColor([232,140,90],[8,10,30], t);
+    bot = lerpColor([247,196,140],[26,24,58], t);
+  }
+  const grad = ctx.createLinearGradient(0,0,0,canvas.height);
+  grad.addColorStop(0, `rgb(${top[0]},${top[1]},${top[2]})`);
+  grad.addColorStop(1, `rgb(${bot[0]},${bot[1]},${bot[2]})`);
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  drawStars();
+
+  const cycle = isNight ? (1-phaseTimer/NIGHT_LEN) : (1-phaseTimer/DAY_LEN);
+  const arcX = canvas.width*cycle;
+  const arcY = canvas.height*0.32 - Math.sin(cycle*Math.PI)*canvas.height*0.28;
+  if(!isNight){
+    const sg = ctx.createRadialGradient(arcX,arcY,0,arcX,arcY,46);
+    sg.addColorStop(0,'rgba(255,244,200,0.9)'); sg.addColorStop(0.5,'rgba(255,244,200,0.25)'); sg.addColorStop(1,'rgba(255,244,200,0)');
+    ctx.fillStyle=sg; ctx.beginPath(); ctx.arc(arcX,arcY,46,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff6d8'; ctx.beginPath(); ctx.arc(arcX,arcY,16,0,Math.PI*2); ctx.fill();
+  } else {
+    const mg = ctx.createRadialGradient(arcX,arcY,0,arcX,arcY,36);
+    mg.addColorStop(0,'rgba(210,220,255,0.55)'); mg.addColorStop(1,'rgba(210,220,255,0)');
+    ctx.fillStyle=mg; ctx.beginPath(); ctx.arc(arcX,arcY,36,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#e8ecff'; ctx.beginPath(); ctx.arc(arcX,arcY,13,0,Math.PI*2); ctx.fill();
+    ctx.save(); ctx.globalCompositeOperation='destination-out';
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(arcX+5,arcY-4,11,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  drawClouds(b);
+}
+
+function skyBrightness(){
+  // 0 = full day, 1 = deep night
+  if(!isNight){
+    const t = 1-(phaseTimer/DAY_LEN);
+    if(t<0.12) return lerp(0.35,0,t/0.12); // dawn brightening
+    if(t>0.85) return lerp(0,0.35,(t-0.85)/0.15); // dusk darkening
+    return 0;
+  } else {
+    const t = 1-(phaseTimer/NIGHT_LEN);
+    if(t<0.12) return lerp(0.35,1,t/0.12);
+    if(t>0.8) return lerp(1,0.35,(t-0.8)/0.2);
+    return 1;
+  }
+}
+
+function render(){
+  drawSky();
+  if(state==='menu'){ return; }
+
+  const brightness = skyBrightness();
+  if(!camReady){ camX=player.x; camY=player.y; camReady=true; }
+  camX = lerp(camX, player.x, 0.18);
+  camY = lerp(camY, player.y, 0.18);
+  const shakeX = camShake>0 ? (Math.random()-0.5)*camShake : 0;
+  const shakeY = camShake>0 ? (Math.random()-0.5)*camShake : 0;
+  const drawCamX = camX + shakeX, drawCamY = camY + shakeY;
+
+  ctx.save();
+  ctx.translate(canvas.width/2 - drawCamX, canvas.height/2 - drawCamY);
+
+  drawWorld();
+  for(const res of world.resources) drawResource(res);
+  for(const [key,b] of buildings) drawBuilding(b);
+  drawBuildPreview();
+  for(const en of enemies) drawEnemy(en);
+  drawPlayer();
+  for(const p of projectiles){
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.angle||0);
+    ctx.fillStyle='#f5d76a'; ctx.fillRect(-6,-1.5,12,3);
+    ctx.restore();
+  }
+  for(const p of particles){
+    const a = Math.max(0,p.life/p.maxLife);
+    ctx.globalAlpha = a;
+    if(p.ember){
+      const eg = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,5);
+      eg.addColorStop(0,'#fff2c0'); eg.addColorStop(0.4,p.color); eg.addColorStop(1,'rgba(240,160,80,0)');
+      ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(p.x,p.y,5,0,Math.PI*2); ctx.fill();
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+  if(isNight){
+    for(const f of fireflies){
+      const flick = 0.5+0.5*Math.sin(performance.now()/300+f.phase*5);
+      const g = ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,10);
+      g.addColorStop(0, `rgba(220,255,140,${0.5*flick})`);
+      g.addColorStop(1,'rgba(220,255,140,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(f.x,f.y,10,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // night lighting: punch player + campfire light through the darkness
+  if(brightness>0.02){
+    const cxs = canvas.width/2, cys = canvas.height/2;
+    lctx.clearRect(0,0,lightCanvas.width,lightCanvas.height);
+    lctx.globalCompositeOperation='source-over';
+    lctx.fillStyle = `rgba(6,8,28,${brightness*0.8})`;
+    lctx.fillRect(0,0,lightCanvas.width,lightCanvas.height);
+    lctx.globalCompositeOperation='destination-out';
+    let g = lctx.createRadialGradient(cxs,cys,10,cxs,cys,180);
+    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.6,'rgba(255,255,255,0.5)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    lctx.fillStyle=g; lctx.beginPath(); lctx.arc(cxs,cys,180,0,Math.PI*2); lctx.fill();
+    for(const [key,b] of buildings){
+      if(b.type!=='campfire') continue;
+      const sx = cxs + (b.x-drawCamX), sy = cys + (b.y-drawCamY);
+      const flick = 0.85+Math.sin(performance.now()/90+b.x)*0.15;
+      const rad = 150*flick;
+      let fg = lctx.createRadialGradient(sx,sy,6,sx,sy,rad);
+      fg.addColorStop(0,'rgba(255,255,255,1)'); fg.addColorStop(0.55,'rgba(255,255,255,0.55)'); fg.addColorStop(1,'rgba(255,255,255,0)');
+      lctx.fillStyle=fg; lctx.beginPath(); lctx.arc(sx,sy,rad,0,Math.PI*2); lctx.fill();
+    }
+    lctx.globalCompositeOperation='source-over';
+    ctx.drawImage(lightCanvas,0,0);
+
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    for(const [key,b] of buildings){
+      if(b.type!=='campfire') continue;
+      const sx = cxs + (b.x-drawCamX), sy = cys + (b.y-drawCamY);
+      let wg = ctx.createRadialGradient(sx,sy,4,sx,sy,90);
+      wg.addColorStop(0,'rgba(255,170,90,0.35)'); wg.addColorStop(1,'rgba(255,170,90,0)');
+      ctx.fillStyle=wg; ctx.beginPath(); ctx.arc(sx,sy,90,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  camShake = Math.max(0, camShake-0.6);
+}
+
+/* ============================= HUD SYNC ============================= */
+function syncHUD(){
+  if(state!=='playing' && state!=='paused') return;
+  document.getElementById('fillHealth').style.width = clamp(player.health,0,HEALTH_MAX)+'%';
+  document.getElementById('fillHunger').style.width = clamp(player.hunger,0,HUNGER_MAX)+'%';
+  document.getElementById('fillStamina').style.width = clamp(player.stamina,0,STAMINA_MAX)+'%';
+  document.getElementById('woodCount').textContent = player.wood;
+  document.getElementById('stoneCount').textContent = player.stone;
+  document.getElementById('foodCount').textContent = player.food;
+  const label = document.getElementById('dnLabel');
+  label.textContent = (isNight?'NIGHT ':'DAY ') + Math.min(dayNum,TOTAL_NIGHTS);
+  label.className = isNight?'night':'day';
+  document.getElementById('dnTimer').textContent = Math.ceil(Math.max(0,phaseTimer));
+  updateBuildMenuUI();
+}
+
+/* ============================= MAIN LOOP ============================= */
+function loop(ts){
+  const dt = Math.min(0.05, (ts-lastTime)/1000 || 0);
+  lastTime = ts;
+
+  if(state==='playing'){
+    updatePlayer(dt);
+    updateEnemies(dt);
+    updateTurrets(dt);
+    updateProjectiles(dt);
+    updateFarms(dt);
+    updateCampfires(dt);
+    updateFireflies(dt);
+    updateDayNight(dt);
+    updateParticles(dt);
+    if(player.health<=0){ endGame(false); }
+    if(toastT>0){ toastT-=dt; if(toastT<=0) document.getElementById('toast').style.opacity='0'; }
+    syncHUD();
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ============================= UI WIRING ============================= */
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  ensureAudio();
+  document.getElementById('startOverlay').classList.add('hidden');
+  newGame(document.getElementById('seedInput').value);
+});
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('startOverlay').classList.remove('hidden');
+});
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+
+(function initHighScoreLine(){
+  const hs = parseInt(localStorage.getItem('wildernest_highscore')||'0',10);
+  if(hs>0) document.getElementById('highScoreLine').textContent = 'Best score so far: '+hs;
+})();
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
